@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bitcoin Node Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: #f7931a;
+    }
+
+    header span {
+      font-size: 0.85rem;
+      color: #8b949e;
+    }
+
+    #refresh-btn {
+      margin-left: auto;
+      background: #1f2937;
+      border: 1px solid #374151;
+      color: #e6edf3;
+      padding: 0.4rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: background 0.15s;
+    }
+    #refresh-btn:hover { background: #374151; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #8b949e;
+      margin-bottom: 1.25rem;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid #21262d;
+    }
+    .stat-row:last-child { border-bottom: none; }
+
+    .stat-label { color: #8b949e; font-size: 0.88rem; }
+
+    .stat-value {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #e6edf3;
+    }
+
+    .stat-value.orange { color: #f7931a; }
+    .stat-value.green  { color: #3fb950; }
+    .stat-value.red    { color: #f85149; }
+    .stat-value.yellow { color: #d29922; }
+
+    /* Barra de distribuicao de fee */
+    .fee-bar-wrap { margin-top: 1rem; }
+    .fee-bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: #8b949e;
+      margin-bottom: 0.3rem;
+    }
+    .fee-bar {
+      display: flex;
+      height: 10px;
+      border-radius: 5px;
+      overflow: hidden;
+      background: #21262d;
+    }
+    .fee-bar-low    { background: #3fb950; }
+    .fee-bar-medium { background: #d29922; }
+    .fee-bar-high   { background: #f85149; }
+
+    .fee-legend {
+      display: flex;
+      gap: 1rem;
+      margin-top: 0.5rem;
+      font-size: 0.78rem;
+      color: #8b949e;
+    }
+    .fee-legend span { display: flex; align-items: center; gap: 0.35rem; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-low    { background: #3fb950; }
+    .dot-medium { background: #d29922; }
+    .dot-high   { background: #f85149; }
+
+    /* Lag indicator */
+    .lag-indicator {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+      font-size: 0.85rem;
+    }
+    .lag-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .error-msg {
+      color: #f85149;
+      font-size: 0.85rem;
+      padding: 0.5rem 0;
+    }
+
+    .loading { color: #8b949e; font-size: 0.85rem; }
+
+    #last-updated {
+      margin-top: 1.5rem;
+      text-align: right;
+      font-size: 0.78rem;
+      color: #484f58;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Bitcoin Node Dashboard</h1>
+  <span>Core Craft — Tarefa 1</span>
+  <button id="refresh-btn" onclick="loadAll()">Atualizar</button>
+</header>
+
+<div class="grid">
+
+  <!-- Card: Mempool Intelligence -->
+  <div class="card">
+    <div class="card-title">Mempool Intelligence</div>
+    <div id="mempool-content" class="loading">Carregando...</div>
+  </div>
+
+  <!-- Card: Node Sync Status -->
+  <div class="card">
+    <div class="card-title">Node Sync Status</div>
+    <div id="lag-content" class="loading">Carregando...</div>
+  </div>
+
+</div>
+
+<div id="last-updated"></div>
+
+<script>
+  const API = "";  // mesmo host
+
+  async function fetchJSON(path) {
+    const res = await fetch(API + path);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  function fmt(n) {
+    return Number(n).toLocaleString("pt-BR");
+  }
+
+  async function loadMempool() {
+    const el = document.getElementById("mempool-content");
+    try {
+      const d = await fetchJSON("/api/mempool/summary");
+      if (d.error) throw new Error(d.error);
+
+      const total = d.fee_distribution.low + d.fee_distribution.medium + d.fee_distribution.high || 1;
+      const pLow    = (d.fee_distribution.low    / total * 100).toFixed(1);
+      const pMedium = (d.fee_distribution.medium / total * 100).toFixed(1);
+      const pHigh   = (d.fee_distribution.high   / total * 100).toFixed(1);
+
+      el.innerHTML = `
+        <div class="stat-row">
+          <span class="stat-label">Total de transações</span>
+          <span class="stat-value orange">${fmt(d.tx_count)}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Tamanho total (vsize)</span>
+          <span class="stat-value">${fmt(d.total_vsize)} vB</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Fee média</span>
+          <span class="stat-value yellow">${d.avg_fee_rate} sat/vB</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Fee mínima</span>
+          <span class="stat-value green">${d.min_fee_rate} sat/vB</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Fee máxima</span>
+          <span class="stat-value red">${d.max_fee_rate} sat/vB</span>
+        </div>
+
+        <div class="fee-bar-wrap">
+          <div class="fee-bar-label">
+            <span>Distribuição por fee</span>
+            <span>${fmt(d.tx_count)} txs</span>
+          </div>
+          <div class="fee-bar">
+            <div class="fee-bar-low"    style="width:${pLow}%"></div>
+            <div class="fee-bar-medium" style="width:${pMedium}%"></div>
+            <div class="fee-bar-high"   style="width:${pHigh}%"></div>
+          </div>
+          <div class="fee-legend">
+            <span><i class="dot dot-low"></i>Low &lt;10 (${pLow}%)</span>
+            <span><i class="dot dot-medium"></i>Medium 10–50 (${pMedium}%)</span>
+            <span><i class="dot dot-high"></i>High &gt;50 (${pHigh}%)</span>
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      el.innerHTML = `<p class="error-msg">Erro ao carregar mempool: ${err.message}</p>`;
+    }
+  }
+
+  async function loadLag() {
+    const el = document.getElementById("lag-content");
+    try {
+      const d = await fetchJSON("/api/blockchain/lag");
+      if (d.error) throw new Error(d.error);
+
+      const lag = d.lag;
+      const lagColor = lag === 0 ? "green" : lag <= 10 ? "yellow" : "red";
+      const lagDotColor = lag === 0 ? "#3fb950" : lag <= 10 ? "#d29922" : "#f85149";
+      const lagStatus = lag === 0 ? "Sincronizado" : lag <= 10 ? "Sincronizando" : "Fora de sincronia";
+
+      el.innerHTML = `
+        <div class="stat-row">
+          <span class="stat-label">Blocos validados</span>
+          <span class="stat-value">${fmt(d.blocks)}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Headers conhecidos</span>
+          <span class="stat-value">${fmt(d.headers)}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Lag (headers − blocks)</span>
+          <span class="stat-value ${lagColor}">${fmt(lag)}</span>
+        </div>
+        <div class="lag-indicator">
+          <span class="lag-dot" style="background:${lagDotColor}"></span>
+          <span style="color:${lagDotColor};font-weight:600">${lagStatus}</span>
+        </div>
+      `;
+    } catch (err) {
+      el.innerHTML = `<p class="error-msg">Erro ao carregar lag: ${err.message}</p>`;
+    }
+  }
+
+  async function loadAll() {
+    document.getElementById("mempool-content").innerHTML = '<span class="loading">Carregando...</span>';
+    document.getElementById("lag-content").innerHTML = '<span class="loading">Carregando...</span>';
+    await Promise.all([loadMempool(), loadLag()]);
+    document.getElementById("last-updated").textContent =
+      "Atualizado em " + new Date().toLocaleTimeString("pt-BR");
+  }
+
+  loadAll();
+  // Atualiza a cada 30 segundos
+  setInterval(loadAll, 30000);
+</script>
+
+</body>
+</html>
