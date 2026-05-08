@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bitcoin Node Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+    header h1 { font-size: 1.5rem; font-weight: 600; color: #f7931a; }
+    header span { font-size: 0.85rem; color: #8b949e; }
+
+    #refresh-btn {
+      margin-left: auto;
+      background: #1f2937;
+      border: 1px solid #374151;
+      color: #e6edf3;
+      padding: 0.4rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: background 0.15s;
+    }
+    #refresh-btn:hover { background: #374151; }
+
+    /* Wallet bar */
+    .wallet-bar {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 0.85rem 1.25rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .wallet-bar label { font-size: 0.82rem; color: #8b949e; white-space: nowrap; }
+    .wallet-bar select {
+      background: #0d1117;
+      border: 1px solid #374151;
+      color: #e6edf3;
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .wallet-bar select:focus { outline: none; border-color: #f7931a; }
+    #wallet-select-btn {
+      background: #f7931a;
+      border: none;
+      color: #0d1117;
+      padding: 0.3rem 0.85rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: opacity 0.15s;
+    }
+    #wallet-select-btn:hover { opacity: 0.85; }
+    #wallet-active-label {
+      font-size: 0.82rem;
+      color: #8b949e;
+      margin-left: auto;
+    }
+    #wallet-active-label strong { color: #3fb950; }
+
+    /* Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 1.5rem;
+    }
+    .grid-full { grid-column: 1 / -1; }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+    .card-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #8b949e;
+      margin-bottom: 1.25rem;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid #21262d;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: #8b949e; font-size: 0.88rem; }
+    .stat-value { font-size: 1rem; font-weight: 600; color: #e6edf3; }
+    .stat-value.orange { color: #f7931a; }
+    .stat-value.green  { color: #3fb950; }
+    .stat-value.red    { color: #f85149; }
+    .stat-value.yellow { color: #d29922; }
+
+    /* Fee bar */
+    .fee-bar-wrap { margin-top: 1rem; }
+    .fee-bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: #8b949e;
+      margin-bottom: 0.3rem;
+    }
+    .fee-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #21262d; }
+    .fee-bar-low    { background: #3fb950; }
+    .fee-bar-medium { background: #d29922; }
+    .fee-bar-high   { background: #f85149; }
+    .fee-legend { display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.78rem; color: #8b949e; }
+    .fee-legend span { display: flex; align-items: center; gap: 0.35rem; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-low    { background: #3fb950; }
+    .dot-medium { background: #d29922; }
+    .dot-high   { background: #f85149; }
+
+    /* Lag */
+    .lag-indicator { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; font-size: 0.85rem; }
+    .lag-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+    /* Send form */
+    .send-form { display: flex; flex-direction: column; gap: 0.75rem; }
+    .send-form input {
+      background: #0d1117;
+      border: 1px solid #374151;
+      color: #e6edf3;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-family: monospace;
+    }
+    .send-form input:focus { outline: none; border-color: #f7931a; }
+    .send-form input::placeholder { color: #484f58; }
+    #send-btn {
+      background: #f7931a;
+      border: none;
+      color: #0d1117;
+      padding: 0.55rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 700;
+      transition: opacity 0.15s;
+      align-self: flex-start;
+    }
+    #send-btn:hover { opacity: 0.85; }
+    #send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    #send-result { font-size: 0.82rem; margin-top: 0.25rem; }
+    .send-ok  { color: #3fb950; }
+    .send-err { color: #f85149; }
+
+    /* Transaction list */
+    .tx-item {
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      margin-bottom: 0.65rem;
+      font-size: 0.83rem;
+    }
+    .tx-item:last-child { margin-bottom: 0; }
+    .tx-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; flex-wrap: wrap; }
+    .tx-txid {
+      font-family: monospace;
+      color: #8b949e;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 260px;
+    }
+    .tx-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0.1rem 0.5rem;
+      border-radius: 4px;
+    }
+    .badge-mempool    { background: #1a2a1a; color: #3fb950; border: 1px solid #3fb950; }
+    .badge-confirmed  { background: #1a2040; color: #58a6ff; border: 1px solid #58a6ff; }
+    .badge-broadcast  { background: #2a2a0a; color: #d29922; border: 1px solid #d29922; }
+    .badge-conflicted { background: #2a1a1a; color: #f85149; border: 1px solid #f85149; }
+    .badge-unknown    { background: #1a1a1a; color: #8b949e; border: 1px solid #484f58; }
+
+    .tx-meta { color: #484f58; font-size: 0.78rem; }
+    .tx-message { color: #8b949e; margin-top: 0.3rem; }
+    .tx-warning { color: #d29922; margin-top: 0.2rem; }
+
+    .no-txs { color: #484f58; font-size: 0.85rem; font-style: italic; }
+
+    .error-msg { color: #f85149; font-size: 0.85rem; padding: 0.5rem 0; }
+    .loading   { color: #8b949e; font-size: 0.85rem; }
+
+    #last-updated {
+      margin-top: 1.5rem;
+      text-align: right;
+      font-size: 0.78rem;
+      color: #484f58;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Bitcoin Node Dashboard</h1>
+  <span>Core Craft — Atividade 3</span>
+  <button id="refresh-btn" onclick="loadAll()">Atualizar</button>
+</header>
+
+<!-- Wallet selector -->
+<div class="wallet-bar">
+  <label>Wallet:</label>
+  <select id="wallet-select"></select>
+  <button id="wallet-select-btn" onclick="selectWallet()">Selecionar</button>
+  <span id="wallet-active-label">Nenhuma wallet selecionada</span>
+</div>
+
+<div class="grid">
+
+  <!-- Card: Wallet Status -->
+  <div class="card">
+    <div class="card-title">Wallet Ativa</div>
+    <div id="wallet-status-content" class="loading">Carregando...</div>
+  </div>
+
+  <!-- Card: Enviar Transação -->
+  <div class="card">
+    <div class="card-title">Enviar Transação</div>
+    <div class="send-form">
+      <input id="send-address" type="text" placeholder="Endereço de destino" />
+      <input id="send-amount"  type="number" step="0.00000001" min="0" placeholder="Valor em BTC" />
+      <button id="send-btn" onclick="sendTx()">Enviar</button>
+      <div id="send-result"></div>
+    </div>
+  </div>
+
+  <!-- Card: Mempool Intelligence -->
+  <div class="card">
+    <div class="card-title">Mempool Intelligence</div>
+    <div id="mempool-content" class="loading">Carregando...</div>
+  </div>
+
+  <!-- Card: Node Sync Status -->
+  <div class="card">
+    <div class="card-title">Node Sync Status</div>
+    <div id="lag-content" class="loading">Carregando...</div>
+  </div>
+
+  <!-- Card: Histórico de Transações (largura total) -->
+  <div class="card grid-full">
+    <div class="card-title">Histórico de Transações</div>
+    <div id="tx-list-content" class="loading">Carregando...</div>
+  </div>
+
+</div>
+
+<div id="last-updated"></div>
+
+<script>
+  const API = "";
+
+  async function fetchJSON(path, opts) {
+    const res = await fetch(API + path, opts);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || `HTTP ${res.status}`);
+    }
+    return res.json();
+  }
+
+  function fmt(n) { return Number(n).toLocaleString("pt-BR"); }
+  function fmtBTC(n) { return Number(n).toFixed(8) + " BTC"; }
+
+  function shortTxid(h) {
+    return h ? h.slice(0, 14) + "…" + h.slice(-8) : "—";
+  }
+
+  // -------------------------------------------------------------------------
+  // Wallet
+  // -------------------------------------------------------------------------
+
+  async function loadWallets() {
+    try {
+      const d = await fetchJSON("/wallets");
+      const sel = document.getElementById("wallet-select");
+      sel.innerHTML = "";
+
+      const opts = d.available_wallets.length ? d.available_wallets : d.loaded_wallets;
+      opts.forEach(w => {
+        const opt = document.createElement("option");
+        opt.value = w;
+        opt.textContent = w;
+        if (w === d.selected_wallet) opt.selected = true;
+        sel.appendChild(opt);
+      });
+
+      updateActiveLabel(d.selected_wallet);
+    } catch (err) {
+      console.error("Erro ao carregar wallets:", err.message);
+    }
+  }
+
+  function updateActiveLabel(name) {
+    const el = document.getElementById("wallet-active-label");
+    el.innerHTML = name
+      ? `Usando: <strong>${name}</strong>`
+      : "Nenhuma wallet selecionada";
+  }
+
+  async function selectWallet() {
+    const name = document.getElementById("wallet-select").value;
+    if (!name) return;
+    try {
+      const d = await fetchJSON("/wallet/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wallet: name }),
+      });
+      updateActiveLabel(d.selected_wallet);
+      await loadWalletStatus();
+    } catch (err) {
+      alert("Erro ao selecionar wallet: " + err.message);
+    }
+  }
+
+  async function loadWalletStatus() {
+    const el = document.getElementById("wallet-status-content");
+    try {
+      const d = await fetchJSON("/wallet/status");
+      if (d.error) throw new Error(d.error);
+
+      const balanceColor = d.balance > 0 ? "green" : "stat-value";
+      el.innerHTML = `
+        <div class="stat-row">
+          <span class="stat-label">Wallet</span>
+          <span class="stat-value orange">${d.wallet}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Saldo</span>
+          <span class="stat-value ${d.balance > 0 ? 'green' : ''}">${fmtBTC(d.balance)}</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">UTXOs disponíveis</span>
+          <span class="stat-value">${fmt(d.utxos)}</span>
+        </div>`;
+    } catch (err) {
+      el.innerHTML = `<p class="error-msg">${err.message}</p>`;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Enviar transação
+  // -------------------------------------------------------------------------
+
+  async function sendTx() {
+    const addr   = document.getElementById("send-address").value.trim();
+    const amount = document.getElementById("send-amount").value.trim();
+    const btn    = document.getElementById("send-btn");
+    const result = document.getElementById("send-result");
+
+    if (!addr || !amount) { result.innerHTML = '<span class="send-err">Preencha endereço e valor.</span>'; return; }
+
+    btn.disabled = true;
+    result.innerHTML = '<span class="loading">Enviando...</span>';
+
+    try {
+      const d = await fetchJSON("/tx/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to_address: addr, amount: parseFloat(amount) }),
+      });
+      if (d.error) throw new Error(d.error);
+
+      result.innerHTML = `<span class="send-ok">Enviada! txid: ${shortTxid(d.txid)}</span>`;
+      document.getElementById("send-address").value = "";
+      document.getElementById("send-amount").value = "";
+      await loadTxList();
+      await loadWalletStatus();
+    } catch (err) {
+      result.innerHTML = `<span class="send-err">Erro: ${err.message}</span>`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Histórico de transações
+  // -------------------------------------------------------------------------
+
+  const STATUS_BADGE = {
+    mempool:    '<span class="tx-badge badge-mempool">Mempool</span>',
+    confirmed:  '<span class="tx-badge badge-confirmed">Confirmada</span>',
+    broadcast:  '<span class="tx-badge badge-broadcast">Broadcast</span>',
+    conflicted: '<span class="tx-badge badge-conflicted">Conflito</span>',
+    unknown:    '<span class="tx-badge badge-unknown">Desconhecida</span>',
+  };
+
+  function fmtAge(secs) {
+    if (secs === null || secs === undefined) return "—";
+    if (secs < 60) return `${secs}s`;
+    if (secs < 3600) return `${Math.floor(secs / 60)}min`;
+    return `${(secs / 3600).toFixed(1)}h`;
+  }
+
+  async function loadTxList() {
+    const el = document.getElementById("tx-list-content");
+    try {
+      const txs = await fetchJSON("/tx");
+      if (!txs.length) {
+        el.innerHTML = '<p class="no-txs">Nenhuma transação enviada nesta sessão.</p>';
+        return;
+      }
+
+      el.innerHTML = txs.map(tx => {
+        const badge   = STATUS_BADGE[tx.status] || STATUS_BADGE.unknown;
+        const warning = tx.warning ? `<div class="tx-warning">⚠ ${tx.warning}</div>` : "";
+        const msg     = tx.message ? `<div class="tx-message">${tx.message}</div>` : "";
+        const confs   = tx.confirmations !== null ? `${tx.confirmations} confirmações` : "";
+        const age     = tx.age_seconds !== null ? `${fmtAge(tx.age_seconds)} na rede` : "";
+        const meta    = [confs, age, `wallet: ${tx.wallet}`].filter(Boolean).join(" · ");
+
+        return `
+          <div class="tx-item">
+            <div class="tx-header">
+              <span class="tx-txid" title="${tx.txid}">${shortTxid(tx.txid)}</span>
+              ${badge}
+            </div>
+            <div class="tx-meta">${meta}</div>
+            ${msg}
+            ${warning}
+          </div>`;
+      }).join("");
+    } catch (err) {
+      el.innerHTML = `<p class="error-msg">Erro: ${err.message}</p>`;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Mempool
+  // -------------------------------------------------------------------------
+
+  async function loadMempool() {
+    const el = document.getElementById("mempool-content");
+    try {
+      const d = await fetchJSON("/api/mempool/summary");
+      if (d.error) throw new Error(d.error);
+
+      const total  = d.fee_distribution.low + d.fee_distribution.medium + d.fee_distribution.high || 1;
+      const pLow   = (d.fee_distribution.low    / total * 100).toFixed(1);
+      const pMed   = (d.fee_distribution.medium / total * 100).toFixed(1);
+      const pHigh  = (d.fee_distribution.high   / total * 100).toFixed(1);
+
+      el.innerHTML = `
+        <div class="stat-row"><span class="stat-label">Total de transações</span><span class="stat-value orange">${fmt(d.tx_count)}</span></div>
+        <div class="stat-row"><span class="stat-label">Tamanho total (vsize)</span><span class="stat-value">${fmt(d.total_vsize)} vB</span></div>
+        <div class="stat-row"><span class="stat-label">Fee média</span><span class="stat-value yellow">${d.avg_fee_rate} sat/vB</span></div>
+        <div class="stat-row"><span class="stat-label">Fee mínima</span><span class="stat-value green">${d.min_fee_rate} sat/vB</span></div>
+        <div class="stat-row"><span class="stat-label">Fee máxima</span><span class="stat-value red">${d.max_fee_rate} sat/vB</span></div>
+        <div class="fee-bar-wrap">
+          <div class="fee-bar-label"><span>Distribuição por fee</span><span>${fmt(d.tx_count)} txs</span></div>
+          <div class="fee-bar">
+            <div class="fee-bar-low"    style="width:${pLow}%"></div>
+            <div class="fee-bar-medium" style="width:${pMed}%"></div>
+            <div class="fee-bar-high"   style="width:${pHigh}%"></div>
+          </div>
+          <div class="fee-legend">
+            <span><i class="dot dot-low"></i>Low &lt;10 (${pLow}%)</span>
+            <span><i class="dot dot-medium"></i>Med 10–50 (${pMed}%)</span>
+            <span><i class="dot dot-high"></i>High &gt;50 (${pHigh}%)</span>
+          </div>
+        </div>`;
+    } catch (err) {
+      el.innerHTML = `<p class="error-msg">Erro: ${err.message}</p>`;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Lag
+  // -------------------------------------------------------------------------
+
+  async function loadLag() {
+    const el = document.getElementById("lag-content");
+    try {
+      const d = await fetchJSON("/api/blockchain/lag");
+      if (d.error) throw new Error(d.error);
+
+      const lag = d.lag;
+      const lagColor    = lag === 0 ? "green" : lag <= 10 ? "yellow" : "red";
+      const lagDotColor = lag === 0 ? "#3fb950" : lag <= 10 ? "#d29922" : "#f85149";
+      const lagStatus   = lag === 0 ? "Sincronizado" : lag <= 10 ? "Sincronizando" : "Fora de sincronia";
+
+      el.innerHTML = `
+        <div class="stat-row"><span class="stat-label">Blocos validados</span><span class="stat-value">${fmt(d.blocks)}</span></div>
+        <div class="stat-row"><span class="stat-label">Headers conhecidos</span><span class="stat-value">${fmt(d.headers)}</span></div>
+        <div class="stat-row"><span class="stat-label">Lag</span><span class="stat-value ${lagColor}">${fmt(lag)}</span></div>
+        <div class="lag-indicator">
+          <span class="lag-dot" style="background:${lagDotColor}"></span>
+          <span style="color:${lagDotColor};font-weight:600">${lagStatus}</span>
+        </div>`;
+    } catch (err) {
+      el.innerHTML = `<p class="error-msg">Erro: ${err.message}</p>`;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Init
+  // -------------------------------------------------------------------------
+
+  async function loadAll() {
+    await Promise.all([
+      loadMempool(),
+      loadLag(),
+      loadWalletStatus(),
+      loadTxList(),
+    ]);
+    document.getElementById("last-updated").textContent =
+      "Atualizado em " + new Date().toLocaleTimeString("pt-BR");
+  }
+
+  async function init() {
+    await loadWallets();
+    await loadAll();
+  }
+
+  init();
+  setInterval(loadAll, 15000);
+</script>
+
+</body>
+</html>
